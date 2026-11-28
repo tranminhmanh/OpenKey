@@ -320,8 +320,29 @@ extern bool convertToolDontAlertWhenCompleted;
 }
 
 -(void)setRunOnStartup:(BOOL)val {
-    CFStringRef appId = (__bridge CFStringRef)@"com.tuyenmai.OpenKeyHelper";
-    SMLoginItemSetEnabled(appId, val);
+    if (@available(macOS 13.0, *)) {
+        SMAppService *service = [SMAppService mainAppService];
+        NSError *error = nil;
+        if (val) {
+            if (service.status != SMAppServiceStatusEnabled) {
+                if (![service registerAndReturnError:&error]) {
+                    NSLog(@"Failed to register OpenKey login item: %@", error);
+                }
+            }
+        } else {
+            if (service.status != SMAppServiceStatusNotRegistered) {
+                if (![service unregisterAndReturnError:&error]) {
+                    NSLog(@"Failed to unregister OpenKey login item: %@", error);
+                }
+            }
+        }
+    } else {
+        CFStringRef appId = (__bridge CFStringRef)@"com.tuyenmai.OpenKeyHelper";
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        SMLoginItemSetEnabled(appId, val);
+#pragma clang diagnostic pop
+    }
 }
 
 -(void)setGrayIcon:(BOOL)val {

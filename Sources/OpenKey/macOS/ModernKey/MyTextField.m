@@ -25,11 +25,13 @@
         [self setKeyboardFocusRingNeedsDisplayInRect: [self bounds]];
         
         if (!eventMonitor) {
-            eventMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSKeyDownMask handler:^(NSEvent *event) {
+            eventMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^(NSEvent *event) {
                 self.LastKeyCode = event.keyCode;
-                self.LastKeyChar = event.characters.UTF8String[0];
+                if (event.characters.length > 0) {
+                    self.LastKeyChar = event.characters.UTF8String[0];
+                }
                 return event;
-            } ];
+            }];
             
         }
     }

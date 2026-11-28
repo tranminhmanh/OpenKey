@@ -19,7 +19,7 @@
 @implementation MacroViewController{
     vector<vector<Uint32>> keys;
     vector<string> macroText;
-    vector<string> macroContent;
+    vector<string> _macroContents;
 }
 
 - (void)viewDidLoad {
@@ -33,11 +33,11 @@
     self.AutoCapsMacro.state = vAutoCapsMacro ? NSControlStateValueOn : NSControlStateValueOff;
     
     //load data
-    getAllMacro(keys, macroText, macroContent);
+    getAllMacro(keys, macroText, _macroContents);
 }
 
 -(void)saveAndReload {
-    getAllMacro(keys, macroText, macroContent);
+    getAllMacro(keys, macroText, _macroContents);
     [self.tableView reloadData];
     
     vector<Byte> macroData;
@@ -95,7 +95,7 @@
         [alert addButtonWithTitle:@"Có"];
         [alert addButtonWithTitle:@"Không"];
         [alert setMessageText:@"Dữ liệu gõ tắt"];
-        [alert setAlertStyle:NSCriticalAlertStyle];
+        [alert setAlertStyle:NSAlertStyleCritical];
         [alert beginSheetModalForWindow:self.view.window completionHandler:^(NSModalResponse returnCode) {
             readFromFile(openPanel.URL.path.UTF8String, returnCode == 1000);
             [self saveAndReload];
@@ -121,7 +121,7 @@
     [alert setInformativeText:msg];
     [alert addButtonWithTitle:@"OK"];
     [alert setMessageText:@"Gõ tắt"];
-    [alert setAlertStyle:NSCriticalAlertStyle];
+    [alert setAlertStyle:NSAlertStyleCritical];
     [alert beginSheetModalForWindow:self.view.window completionHandler:^(NSModalResponse returnCode) {
         
     }];
@@ -160,14 +160,14 @@
     } else if (tableColumn == tableView.tableColumns[1]) {
         cellId = @"ContentCell";
         v = [tableView makeViewWithIdentifier:cellId owner:self];
-        [v.textField setStringValue:[NSString stringWithUTF8String:macroContent[row].c_str()]];
+        [v.textField setStringValue:[NSString stringWithUTF8String:_macroContents[row].c_str()]];
     }
     return v;
 }
 
 - (BOOL)tableView:(NSTableView *)tableView shouldSelectRow:(NSInteger)row {
     [self.macroName setStringValue:[NSString stringWithUTF8String:macroText[row].c_str()]];
-    [self.macroContent setStringValue:[NSString stringWithUTF8String:macroContent[row].c_str()]];
+    [self.macroContent setStringValue:[NSString stringWithUTF8String:_macroContents[row].c_str()]];
     [self.buttonAdd setTitle:MACRO_EDIT_TEXT];
     return YES;
 }

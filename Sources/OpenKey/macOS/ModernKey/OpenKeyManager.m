@@ -235,12 +235,19 @@ static CFRunLoopSourceRef runLoopSource;
     }
     
     NSWorkspace *workspace = [NSWorkspace sharedWorkspace];
-    NSURL *url = [NSURL fileURLWithPath:[workspace fullPathForApplication:target]];
-    NSError *error = nil;
-    NSArray *arguments = [NSArray arrayWithObjects: @"yeah", nil];
-    [workspace launchApplicationAtURL:url options:0 configuration:[NSDictionary dictionaryWithObject:arguments forKey:NSWorkspaceLaunchConfigurationArguments] error:&error];
-    
-    [NSApp terminate:0]; //exit main app
+    NSURL *url = [NSURL fileURLWithPath:target];
+    NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
+    configuration.arguments = @[@"yeah"];
+    [workspace openApplicationAtURL:url
+                      configuration:configuration
+                  completionHandler:^(NSRunningApplication * _Nullable app, NSError * _Nullable error) {
+        if (error != nil) {
+            NSLog(@"Error launching OpenKeyUpdate: %@", error);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSApp terminate:nil]; //exit main app
+        });
+    }];
 }
 
 +(NSString*)getApplicationSupportFolder {
