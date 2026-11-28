@@ -1,0 +1,33 @@
+name: Engine Unit Tests
+
+on:
+  push:
+    branches: [ "master", "feat/**", "fix/**" ]
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-engine:
+    name: Engine Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -S tests/engine -B build/engine-tests -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build engine tests
+        run: cmake --build build/engine-tests --config Release
+
+      - name: Run engine tests
+        run: ctest --test-dir build/engine-tests -C Release --output-on-failure --verbose
