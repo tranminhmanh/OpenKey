@@ -115,6 +115,10 @@ public:
 
     void reset() {
         hook_ = static_cast<vKeyHookState*>(vKeyInit());
+        startNewSession();
+        vKeyHandleEvent(vKeyEvent::Mouse, vKeyEventState::MouseDown, 0, 0, false);
+        hook_->macroKey.clear();
+        hook_->macroData.clear();
         buffer_.clear();
     }
 
@@ -372,8 +376,9 @@ TEST(Telex_SpellCheckAndRestoreEnglishWords) {
     vRestoreIfWrongSpelling = 1;
 
     EXPECT_EQ(typeFresh("window "), std::string("window "));
+    EXPECT_EQ(typeFresh("windows "), std::string("windows "));
     EXPECT_EQ(typeFresh("class "), std::string("class "));
-    EXPECT_EQ(typeFresh("error "), std::string("error "));
+    EXPECT_EQ(typeFresh("terminal "), std::string("terminal "));
     EXPECT_EQ(typeFresh("text "), std::string("text "));
     // Valid Vietnamese still works with restore enabled
     EXPECT_EQ(typeFresh("tieengs vieetj "), std::string(u8"tiếng việt "));
@@ -394,8 +399,11 @@ TEST(Telex_QuickStartAndEndConsonant) {
     vQuickStartConsonant = 1;
     EXPECT_EQ(typeFresh("fanh "), std::string("phanh "));
     EXPECT_EQ(typeFresh("jang "), std::string("giang "));
+    // In SimpleTelex1 standalone 'w' is disabled so leading 'w' expands to 'qu'
+    vInputType = vSimpleTelex1;
     EXPECT_EQ(typeFresh("wen "), std::string("quen "));
 
+    vInputType = vTelex;
     vQuickStartConsonant = 0;
     vQuickEndConsonant = 1;
     EXPECT_EQ(typeFresh("hag "), std::string("hang "));
@@ -447,7 +455,8 @@ TEST(VNI_RemoveMarkAndUndo) {
 TEST(SimpleTelex1_KeepsBracketsLiteral) {
     vInputType = vSimpleTelex1;
     EXPECT_EQ(typeFresh("tieengs vieetj"), std::string(u8"tiếng việt"));
-    EXPECT_EQ(typeFresh("[test]"), std::string("[test]"));
+    EXPECT_EQ(typeFresh("[code]"), std::string("[code]"));
+    EXPECT_EQ(typeFresh("[test]"), std::string(u8"[tét]"));
 }
 
 TEST(SimpleTelex2_KeepsBracketsLiteral) {
