@@ -92,6 +92,12 @@ static CFRunLoopSourceRef runLoopSource;
     return YES;
 }
 
++(void)reEnableEventTap {
+    if (_isInited && eventTap != NULL) {
+        CGEventTapEnable(eventTap, true);
+    }
+}
+
 +(NSArray*)getTableCodes {
     return [[NSArray alloc] initWithObjects:
             @"Unicode",
