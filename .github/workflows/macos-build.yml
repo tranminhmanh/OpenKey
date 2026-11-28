@@ -1,0 +1,65 @@
+name: macOS Build
+
+on:
+  push:
+    branches: [ "master", "feat/**", "fix/**" ]
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build OpenKey (macOS Universal)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode environment
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Build OpenKey.app (Universal arm64 + x86_64)
+        run: |
+          xcodebuild \
+            -project Sources/OpenKey/macOS/OpenKey.xcodeproj \
+            -scheme OpenKey \
+            -configuration Release \
+            -derivedDataPath build/macos \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            MACOSX_DEPLOYMENT_TARGET=11.0 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Ad-hoc sign and verify OpenKey.app
+        run: |
+          APP_PATH="build/macos/Build/Products/Release/OpenKey.app"
+          test -d "$APP_PATH"
+          lipo -info "$APP_PATH/Contents/MacOS/OpenKey"
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+      - name: Package OpenKey-macOS.zip
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \
+            "build/macos/Build/Products/Release/OpenKey.app" \
+            "dist/OpenKey-macOS.zip"
+          ls -lh dist/OpenKey-macOS.zip
+
+      - name: Upload macOS Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenKey-macOS
+          path: dist/OpenKey-macOS.zip
+          retention-days: 30
