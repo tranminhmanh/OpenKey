@@ -16,6 +16,7 @@
 #import "ViewController.h"
 #import "OpenKeyManager.h"
 #import "MJAccessibilityUtils.h"
+#import "ExcludedAppsWindowController.h"
 
 AppDelegate* appDelegate;
 extern ViewController* viewController;
@@ -23,6 +24,7 @@ extern void OnTableCodeChange(void);
 extern void OnInputMethodChanged(void);
 extern void RequestNewSession(void);
 extern void OnActiveAppChanged(void);
+extern void queryFrontMostApp(void);
 
 //see document in Engine.h
 int vLanguage = 1;
@@ -70,6 +72,8 @@ extern bool convertToolDontAlertWhenCompleted;
     NSWindowController *_macroWC;
     NSWindowController *_convertWC;
     NSWindowController *_aboutWC;
+    ExcludedAppsWindowController *_excludedAppsWC;
+    id<NSObject> _latencyActivity;
     
     NSStatusItem *statusItem;
     NSMenu *theMenu;
@@ -160,6 +164,11 @@ extern bool convertToolDontAlertWhenCompleted;
 
     [self createStatusBarMenu];
     
+    // Prevent macOS App Nap / low-QoS throttling so CGEventTap stays responsive
+    _latencyActivity = [[NSProcessInfo processInfo]
+        beginActivityWithOptions:(NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical)
+                          reason:@"Low-latency Vietnamese keyboard input tap"];
+    
     //init
     dispatch_async(dispatch_get_main_queue(), ^{
         if (![OpenKeyManager initEventTap]) {
@@ -195,7 +204,11 @@ extern bool convertToolDontAlertWhenCompleted;
 }
 
 - (void)applicationWillTerminate:(NSNotification *)aNotification {
-    // Insert code here to tear down your application
+    [OpenKeyManager stopEventTap];
+    if (_latencyActivity != nil) {
+        [[NSProcessInfo processInfo] endActivity:_latencyActivity];
+        _latencyActivity = nil;
+    }
 }
 
 -(void) createStatusBarMenu {
@@ -232,6 +245,7 @@ extern bool convertToolDontAlertWhenCompleted;
     
     [theMenu addItemWithTitle:@"Bảng điều khiển..." action:@selector(onControlPanelSelected) keyEquivalent:@""];
     [theMenu addItemWithTitle:@"Gõ tắt..." action:@selector(onMacroSelected) keyEquivalent:@""];
+    [theMenu addItemWithTitle:@"Danh sách ứng dụng loại trừ..." action:@selector(onExcludedAppsSelected) keyEquivalent:@""];
     [theMenu addItemWithTitle:@"Giới thiệu" action:@selector(onAboutSelected) keyEquivalent:@""];
     [theMenu addItem:[NSMenuItem separatorItem]];
     
@@ -516,34 +530,58 @@ extern bool convertToolDontAlertWhenCompleted;
     if (_mainWC == nil) {
         _mainWC = [[NSStoryboard storyboardWithName:@"Main" bundle:nil] instantiateControllerWithIdentifier:@"OpenKey"];
     }
-    //[OpenKeyManager showDockIcon:YES];
     if ([_mainWC.window isVisible]) {
+        [NSApp activateIgnoringOtherApps:YES];
         return;
     }
+    [NSApp activateIgnoringOtherApps:YES];
     [_mainWC.window makeKeyAndOrderFront:nil];
     [_mainWC.window setLevel:NSFloatingWindowLevel];
+
+    // Center on primary screen so saved multi-display frames never land off-screen.
+    [_mainWC.window setFrameAutosaveName:@""];
+    NSScreen *primary = [NSScreen screens].firstObject ?: [NSScreen mainScreen];
+    NSRect visible = primary.visibleFrame;
+    NSRect frame = _mainWC.window.frame;
+    NSPoint origin = NSMakePoint(
+        visible.origin.x + (visible.size.width - frame.size.width) / 2,
+        visible.origin.y + (visible.size.height - frame.size.height) / 2);
+    [_mainWC.window setFrameOrigin:origin];
 }
 
 -(void) onMacroSelected {
     if (_macroWC == nil) {
         _macroWC = [[NSStoryboard storyboardWithName:@"Main" bundle:nil] instantiateControllerWithIdentifier:@"MacroWindow"];
     }
-    //[OpenKeyManager showDockIcon:YES];
-    if ([_macroWC.window isVisible])
+    if ([_macroWC.window isVisible]) {
+        [NSApp activateIgnoringOtherApps:YES];
         return;
-    
+    }
+    [NSApp activateIgnoringOtherApps:YES];
     [_macroWC.window makeKeyAndOrderFront:nil];
     [_macroWC.window setLevel:NSFloatingWindowLevel];
+}
+
+-(void) onExcludedAppsSelected {
+    if (_excludedAppsWC == nil) {
+        _excludedAppsWC = [[ExcludedAppsWindowController alloc] init];
+    }
+    [_excludedAppsWC reloadData];
+    [NSApp activateIgnoringOtherApps:YES];
+    [_excludedAppsWC.window center];
+    [_excludedAppsWC.window makeKeyAndOrderFront:nil];
+    [_excludedAppsWC.window setLevel:NSFloatingWindowLevel];
 }
 
 -(void) onAboutSelected {
     if (_aboutWC == nil) {
         _aboutWC = [[NSStoryboard storyboardWithName:@"Main" bundle:nil] instantiateControllerWithIdentifier:@"AboutWindow"];
     }
-    //[OpenKeyManager showDockIcon:YES];
-    if ([_aboutWC.window isVisible])
+    if ([_aboutWC.window isVisible]) {
+        [NSApp activateIgnoringOtherApps:YES];
         return;
-
+    }
+    [NSApp activateIgnoringOtherApps:YES];
     [_aboutWC.window makeKeyAndOrderFront:nil];
     [_aboutWC.window setLevel:NSFloatingWindowLevel];
 }
@@ -556,7 +594,11 @@ extern bool convertToolDontAlertWhenCompleted;
 
 #pragma mark Reset OpenKey after mac computer awake
 -(void)receiveWakeNote: (NSNotification*)note {
-    [OpenKeyManager initEventTap];
+    if ([OpenKeyManager isInited]) {
+        [OpenKeyManager ensureEventTapActive];
+    } else {
+        [OpenKeyManager initEventTap];
+    }
 }
 
 -(void)receiveSleepNote: (NSNotification*)note {
@@ -568,8 +610,12 @@ extern bool convertToolDontAlertWhenCompleted;
 }
 
 -(void)activeAppChanged: (NSNotification*)note {
-    if (vUseSmartSwitchKey && [OpenKeyManager isInited]) {
-        OnActiveAppChanged();
+    if ([OpenKeyManager isInited]) {
+        if (vUseSmartSwitchKey) {
+            OnActiveAppChanged();
+        } else {
+            queryFrontMostApp();
+        }
     }
 }
 
