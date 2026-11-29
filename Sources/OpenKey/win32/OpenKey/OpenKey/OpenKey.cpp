@@ -71,10 +71,65 @@ LRESULT CALLBACK keyboardHookProcess(int nCode, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK mouseHookProcess(int nCode, WPARAM wParam, LPARAM lParam);
 VOID CALLBACK winEventProcCallback(HWINEVENTHOOK hWinEventHook, DWORD dwEvent, HWND hwnd, LONG idObject, LONG idChild, DWORD dwEventThread, DWORD dwmsEventTime);
 
+static void uninstallHooks() {
+	if (hMouseHook) {
+		UnhookWindowsHookEx(hMouseHook);
+		hMouseHook = NULL;
+	}
+	if (hKeyboardHook) {
+		UnhookWindowsHookEx(hKeyboardHook);
+		hKeyboardHook = NULL;
+	}
+	if (hSystemEvent) {
+		UnhookWinEvent(hSystemEvent);
+		hSystemEvent = NULL;
+	}
+}
+
+static void installHooks() {
+	HINSTANCE hInstance = GetModuleHandle(NULL);
+	hKeyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, keyboardHookProcess, hInstance, 0);
+	hMouseHook = SetWindowsHookEx(WH_MOUSE_LL, mouseHookProcess, hInstance, 0);
+	hSystemEvent = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, winEventProcCallback, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+}
+
+// Read the real (asynchronous) modifier/toggle key state.
+static Uint32 readModifierState() {
+	Uint32 flag = 0;
+	if (GetAsyncKeyState(VK_LSHIFT) < 0 || GetAsyncKeyState(VK_RSHIFT) < 0) flag |= MASK_SHIFT;
+	if (GetAsyncKeyState(VK_LCONTROL) < 0 || GetAsyncKeyState(VK_RCONTROL) < 0) flag |= MASK_CONTROL;
+	if (GetAsyncKeyState(VK_LMENU) < 0 || GetAsyncKeyState(VK_RMENU) < 0) flag |= MASK_ALT;
+	if (GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0) flag |= MASK_WIN;
+	if (GetKeyState(VK_NUMLOCK) & 0x0001) flag |= MASK_NUMLOCK;
+	if (GetKeyState(VK_CAPITAL) & 0x0001) flag |= MASK_CAPITAL;
+	if (GetKeyState(VK_SCROLL) & 0x0001) flag |= MASK_SCROLL;
+	return flag;
+}
+
 void OpenKeyFree() {
-	UnhookWindowsHookEx(hMouseHook);
-	UnhookWindowsHookEx(hKeyboardHook);
-	UnhookWinEvent(hSystemEvent);
+	uninstallHooks();
+}
+
+/**
+ * Called after the session is unlocked / reconnected or the machine resumes from sleep.
+ * Windows may silently drop low-level hooks while the secure desktop is active, and the
+ * modifier keys released during the lock screen are never seen by our hook, leaving a
+ * stale _lastFlag that breaks the language switch hotkey. Re-install the hooks and resync
+ * the modifier state from the OS.
+ */
+void OpenKeyReinitHooks() {
+	uninstallHooks();
+
+	_lastFlag = 0;
+	_keycode = 0;
+	_isFlagKey = false;
+	_flagChanged = false;
+	_hasJustUsedHotKey = false;
+	_flag = readModifierState();
+	_syncKey.clear();
+	startNewSession();
+
+	installHooks();
 }
 
 void OpenKeyInit() {
@@ -163,10 +218,7 @@ void OpenKeyInit() {
 	initSmartSwitchKey((Byte*)data, (int)smartSwitchKeySize);
 
 	//init hook
-	HINSTANCE hInstance = GetModuleHandle(NULL);
-	hKeyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, keyboardHookProcess, hInstance, 0);
-	hMouseHook = SetWindowsHookEx(WH_MOUSE_LL, mouseHookProcess, hInstance, 0);
-	hSystemEvent = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, winEventProcCallback, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+	installHooks();
 }
 
 void saveSmartSwitchKeyData() {
