@@ -540,6 +540,26 @@ TEST(SmartSwitchKey_SetGetAndSerialization) {
     EXPECT_EQ(getAppInputMethodStatus("com.google.Chrome", 0), 1);
 }
 
+TEST(SmartSwitchKey_ExclusionAndRemoval) {
+    initSmartSwitchKey(nullptr, 0);
+    initDefaultExcludedApps();
+
+    std::vector<std::string> ids;
+    std::vector<int> statuses;
+    getAllSmartSwitchKey(ids, statuses);
+    EXPECT_TRUE(ids.size() >= 4);
+    for (int st : statuses) {
+        EXPECT_EQ(st & 0x01, 0);
+    }
+
+    setAppInputMethodStatus("com.example.MyApp", 0);
+    EXPECT_EQ(getAppInputMethodStatus("com.example.MyApp", 1), 0);
+    EXPECT_TRUE(removeAppInputMethodStatus("com.example.MyApp"));
+    EXPECT_FALSE(removeAppInputMethodStatus("com.example.MyApp"));
+    // After removal, first query returns -1 again
+    EXPECT_EQ(getAppInputMethodStatus("com.example.MyApp", 1), -1);
+}
+
 // ============================================================================
 // 6. ConvertTool Tests
 // ============================================================================
