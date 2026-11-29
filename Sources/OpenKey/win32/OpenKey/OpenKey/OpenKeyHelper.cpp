@@ -305,10 +305,28 @@ wstring OpenKeyHelper::getVersionString() {
 	}
 }
 
+// GetTempPath2W only exists on Windows 11 / Windows 10 build 20348+.
+// Resolve it at runtime and fall back to GetTempPathW on older systems.
+typedef DWORD(WINAPI* GetTempPath2WFunc)(DWORD, LPWSTR);
+static DWORD getTempPathCompat(DWORD bufferLength, LPWSTR buffer) {
+	static GetTempPath2WFunc getTempPath2W = (GetTempPath2WFunc)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTempPath2W");
+	if (getTempPath2W) {
+		DWORD res = getTempPath2W(bufferLength, buffer);
+		if (res > 0 && res < bufferLength)
+			return res;
+	}
+	return GetTempPathW(bufferLength, buffer);
+}
+
 wstring OpenKeyHelper::getContentOfUrl(LPCTSTR url){
-	WCHAR path[MAX_PATH];
-	GetTempPath2(MAX_PATH, path);
-	wsprintf(path, TEXT("%s\\_OpenKey.tempf"), path);
+	WCHAR tempDir[MAX_PATH] = { 0 };
+	WCHAR path[MAX_PATH] = { 0 };
+	DWORD len = getTempPathCompat(MAX_PATH, tempDir);
+	if (len == 0 || len >= MAX_PATH) {
+		return L"";
+	}
+	// temp path already ends with a backslash
+	wsprintf(path, TEXT("%s_OpenKey.tempf"), tempDir);
 	HRESULT res = URLDownloadToFile(NULL, url, path, 0, NULL);
 	
 	if (res == S_OK) {
